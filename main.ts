@@ -13,7 +13,24 @@ const id = name.slice(0, -3);
 const buf = readFileSync(`${inDir}/${name}`);
 const len = buf.length;
 
-const counts: string[] = [];
+let outCap = 65536;
+let out = Buffer.allocUnsafe(outCap);
+let outPos = 0;
+
+function writeCount(n: number): void {
+  if (outPos + 16 > outCap) {
+    outCap *= 2;
+    const next = Buffer.allocUnsafe(outCap);
+    out.copy(next, 0, 0, outPos);
+    out = next;
+  }
+  const s = String(n);
+  for (let k = 0; k < s.length; k++) {
+    out[outPos++] = s.charCodeAt(k);
+  }
+  out[outPos++] = 0x0a;
+}
+
 let inQuotes = false;
 let fields = 1;
 let lineStart = 0;
@@ -21,7 +38,7 @@ let lineStart = 0;
 for (let i = 0; i < len; i++) {
   const b = buf[i];
   if (b === 0x0a) {
-    counts.push(String(fields));
+    writeCount(fields);
     inQuotes = false;
     fields = 1;
     lineStart = i + 1;
@@ -37,8 +54,7 @@ for (let i = 0; i < len; i++) {
 }
 
 if (lineStart < len) {
-  counts.push(String(fields));
+  writeCount(fields);
 }
 
-const output = counts.length > 0 ? `${counts.join("\n")}\n` : "";
-writeFileSync(`${outDir}/${id}.out`, output, "utf8");
+writeFileSync(`${outDir}/${id}.out`, out.subarray(0, outPos));
